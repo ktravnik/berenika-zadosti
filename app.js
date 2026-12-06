@@ -75,7 +75,39 @@ async function copyText(text, msg = "Zkopírováno.") {
 
 // ------------------------------------------------------------------ přihlášení
 
-function showLogin() { $("#app").classList.add("hidden"); $("#login").classList.remove("hidden"); }
+const SITE_URL = "https://ktravnik.github.io/berenika-zadosti/";
+const MIN_PW = 10;
+let recoveryMode = false;
+
+function hasAuthCallback() {
+  const hash = new URLSearchParams((location.hash || "").replace(/^#/, ""));
+  const query = new URLSearchParams(location.search);
+  return hash.get("type") === "recovery" || query.get("type") === "recovery"
+    || !!hash.get("access_token") || !!query.get("code");
+}
+
+function hideAuthPanels() {
+  $("#login").classList.add("hidden");
+  $("#setpw").classList.add("hidden");
+  $("#app").classList.add("hidden");
+}
+
+function showLogin() {
+  recoveryMode = false;
+  hideAuthPanels();
+  $("#login").classList.remove("hidden");
+}
+
+function showSetPassword() {
+  recoveryMode = true;
+  hideAuthPanels();
+  $("#setpw").classList.remove("hidden");
+  $("#setpwErr").classList.add("hidden");
+}
+
+function clearAuthParams() {
+  if (location.hash || location.search) history.replaceState({}, "", location.pathname);
+}
 
 $("#loginForm").addEventListener("submit", async (e) => {
   e.preventDefault();
@@ -89,7 +121,77 @@ $("#loginForm").addEventListener("submit", async (e) => {
   $("#pw").value = "";
   start();
 });
-$("#logoutBtn").onclick = async () => { await sb.auth.signOut(); showLogin(); };
+
+$("#forgotBtn").addEventListener("click", () => {
+  $("#forgotBox").classList.toggle("hidden");
+  $("#forgotMsg").classList.add("hidden");
+});
+
+$("#forgotSend").addEventListener("click", async () => {
+  const email = $("#email").value.trim();
+  const msg = $("#forgotMsg");
+  msg.classList.add("hidden");
+  if (!email) {
+    msg.className = "alert err";
+    msg.textContent = "Nejdřív vyplň e-mail výše.";
+    msg.classList.remove("hidden");
+    return;
+  }
+  $("#forgotSend").disabled = true;
+  try {
+    const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: SITE_URL });
+    if (error) throw error;
+    msg.className = "alert ok";
+    msg.textContent = "Když je tento e-mail v aplikaci, poslali jsme na něj odkaz. Zkontroluj i složku spam a odkaz otevři v tomhle prohlížeči.";
+  } catch (err) {
+    msg.className = "alert err";
+    msg.textContent = err.message || "Odeslání se nepovedlo. Zkus to znovu za chvíli.";
+  } finally {
+    msg.classList.remove("hidden");
+    $("#forgotSend").disabled = false;
+  }
+});
+
+$("#setpwForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const err = $("#setpwErr");
+  err.classList.add("hidden");
+  const a = $("#newpw").value;
+  const b = $("#newpw2").value;
+  if (a.length < MIN_PW) {
+    err.textContent = "Heslo musí mít nejméně 10 znaků.";
+    err.classList.remove("hidden");
+    return;
+  }
+  if (a !== b) {
+    err.textContent = "Hesla se neshodují.";
+    err.classList.remove("hidden");
+    return;
+  }
+  const { error } = await sb.auth.updateUser({ password: a });
+  $("#newpw").value = "";
+  $("#newpw2").value = "";
+  if (error) {
+    err.textContent = /session/i.test(error.message)
+      ? "Odkaz vypršel nebo je neplatný. Požádej o nový přes „Zapomenuté heslo“."
+      : error.message;
+    err.classList.remove("hidden");
+    return;
+  }
+  recoveryMode = false;
+  clearAuthParams();
+  toast("Heslo je nastavené, jsi přihlášená.");
+  start();
+});
+
+$("#setpwBack").addEventListener("click", async () => {
+  recoveryMode = false;
+  clearAuthParams();
+  await sb.auth.signOut();
+  showLogin();
+});
+
+$("#logoutBtn").onclick = async () => { recoveryMode = false; await sb.auth.signOut(); showLogin(); };
 document.querySelectorAll("#views button").forEach((b) => (b.onclick = () => setView(b.dataset.view)));
 
 async function start() {
@@ -99,7 +201,7 @@ async function start() {
     $("#loginErr").textContent = e.message; $("#loginErr").classList.remove("hidden");
     return;
   }
-  $("#login").classList.add("hidden"); $("#app").classList.remove("hidden");
+  $("#login").classList.add("hidden"); $("#setpw").classList.add("hidden"); $("#app").classList.remove("hidden");
   updateQuota();
   setView(VIEW);
 }
@@ -605,5 +707,26 @@ async function showCosts() {
     <p class="note">Ceny: ${Object.entries(c.prices_usd_per_mtok).map(([k, v]) => `${esc(k)} ${v.input}/${v.output} USD za MTok`).join(", ")}.</p>`;
 }
 
-sb.auth.onAuthStateChange((ev) => { if (ev === "SIGNED_OUT") showLogin(); });
-start();
+sb.auth.onAuthStateChange((ev) => {
+  if (ev === "PASSWORD_RECOVERY") showSetPassword();
+  else if (ev === "SIGNED_OUT" && !recoveryMode) showLogin();
+});
+
+if (hasAuthCallback()) {
+  showSetPassword();
+  (async () => {
+    for (let i = 0; i < 20; i++) {
+      const { data } = await sb.auth.getSession();
+      if (data.session) return;
+      await new Promise((r) => setTimeout(r, 250));
+    }
+    if (!recoveryMode) return;
+    const { data } = await sb.auth.getSession();
+    if (data.session) return;
+    const err = $("#setpwErr");
+    err.textContent = "Odkaz na nastavení hesla je neplatný nebo vypršel. Požádej o nový přes „Zapomenuté heslo“ na přihlašovací stránce.";
+    err.classList.remove("hidden");
+  })();
+} else {
+  start();
+}

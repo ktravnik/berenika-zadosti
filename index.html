@@ -68,7 +68,7 @@
   ul.checks li.error { color:var(--err); } ul.checks li.error::before { content:"✗"; }
   details { margin-top:10px; }
   ol.steps li { margin-bottom:14px; }
-  #login { max-width:360px; margin:12vh auto; background:var(--card); padding:22px; border-radius:12px; border:1px solid var(--line); }
+  #login, #setpw { max-width:360px; margin:12vh auto; background:var(--card); padding:22px; border-radius:12px; border:1px solid var(--line); }
   #toast { position:fixed; bottom:16px; left:50%; transform:translateX(-50%); background:var(--ink); color:#fff; padding:9px 16px; border-radius:20px; display:none; z-index:20; max-width:90vw; }
   table { border-collapse:collapse; width:100%; font-size:14px; } td, th { border-bottom:1px solid var(--line); padding:6px; text-align:left; }
   .hidden { display:none !important; }
@@ -95,6 +95,26 @@
     <div class="bar"><button class="primary" type="submit">Přihlásit</button></div>
     <div id="loginErr" class="alert err hidden"></div>
   </form>
+  <p style="margin:14px 0 0"><button type="button" class="link" id="forgotBtn">Zapomenuté heslo</button></p>
+  <div id="forgotBox" class="hidden">
+    <p class="note">Pošleme ti odkaz na nastavení nového hesla. Odkaz platí jen krátce a otevři ho v tomhle prohlížeči.</p>
+    <div class="bar"><button type="button" id="forgotSend">Poslat odkaz</button></div>
+    <div id="forgotMsg" class="alert hidden"></div>
+  </div>
+</div>
+
+<div id="setpw" class="hidden">
+  <h2 style="margin-top:0">Nastav si heslo</h2>
+  <p class="note">Zvol si heslo k aplikaci žádostí (nejméně 10 znaků). Pak tě rovnou přihlásíme.</p>
+  <form id="setpwForm">
+    <label for="newpw">Nové heslo</label>
+    <input type="password" id="newpw" autocomplete="new-password" minlength="10" required>
+    <label for="newpw2">Heslo znovu</label>
+    <input type="password" id="newpw2" autocomplete="new-password" minlength="10" required>
+    <div class="bar"><button class="primary" type="submit">Uložit heslo a přihlásit</button></div>
+    <div id="setpwErr" class="alert err hidden"></div>
+  </form>
+  <p style="margin:14px 0 0"><button type="button" class="link" id="setpwBack">Zpět na přihlášení</button></p>
 </div>
 
 <div id="app" class="hidden">
