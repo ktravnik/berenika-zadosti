@@ -323,7 +323,7 @@ function renderDetail() {
 
     <details ${d.posting_text ? "" : "open"}>
       <summary>Text inzerátu ${d.posting_text ? `(${d.posting_text.length} znaků, jazyk ${esc(d.detected_lang || "?")})` : "(zatím nestažen)"}</summary>
-      ${d.posting_error ? `<div class="alert err">${esc(d.posting_error)}</div>` : ""}
+      ${d.posting_error ? `<div class="alert ${d.posting_error.includes("již neexistuje") ? "warn" : "err"}">${esc(d.posting_error)}</div>` : ""}
       <textarea class="posting" id="posting" placeholder="Sem můžeš vložit text inzerátu ručně.">${esc(d.posting_text || "")}</textarea>
       <div class="bar"><button id="refetchBtn">Stáhnout znovu</button><button id="savePostingBtn">Uložit vložený text</button></div>
     </details>
