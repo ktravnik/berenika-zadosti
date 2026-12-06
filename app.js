@@ -310,7 +310,12 @@ function mdToHtml(src) {
     const l = raw.trim();
     if (!l) { flushPara(); closeList(); continue; }
     let m;
-    if ((m = l.match(/^#{1,6}\s+(.*)$/))) { flushPara(); closeList(); out.push(`<h4>${esc(m[1])}</h4>`); continue; }
+    if ((m = l.match(/^(#{1,6})\s+(.*)$/))) {
+      flushPara(); closeList();
+      const lvl = Math.min(m[1].length, 3); // # → h3, ## → h4, ###+ → h5
+      out.push(`<h${2+lvl}>${esc(m[2])}</h${2+lvl}>`);
+      continue;
+    }
     if ((m = l.match(/^[-*•]\s+(.*)$/))) { flushPara(); if (!list) { out.push("<ul>"); list = true; } out.push(`<li>${esc(m[1])}</li>`); continue; }
     closeList();
     if (l.length <= 60 && /:$/.test(l)) { flushPara(); out.push(`<p class="sub"><b>${esc(l)}</b></p>`); continue; }
@@ -320,22 +325,60 @@ function mdToHtml(src) {
   return out.join("");
 }
 
+
+const LANG_CS = { cs: "čeština", en: "angličtina", fr: "francouzština" };
+function langNote(code) {
+  const c = (code || "").toLowerCase();
+  if (!c || c === "cs") return "";
+  return `inzerát je v ${LANG_CS[c] || c}`;
+}
+
+/** Odřízne z začátku textu duplicitní titulek/firmu/město a osamocené popisky Společnost/Plat, které už jsou v souhrnu. */
+function trimLeadingMeta(src, d) {
+  const lines = String(src || "").replace(/\r/g, "").split("\n");
+  const norm = (x) => String(x || "").toLowerCase().replace(/[–—]/g, "-").replace(/[^a-z0-9áéíóúýčďěňřšťžů ]+/gi, " ").replace(/\s+/g, " ").trim();
+  const skipVals = [d.title, d.employer, d.city, d.summary && d.summary.location, d.summary && d.summary.salary].map(norm).filter((n) => n.length > 2);
+  const labels = /^(#{1,6}\s*)?(společnost|firma|plat|mzda|místo|lokalita|adresa|company|employer|salary|location|about the role)\s*:?\s*$/i;
+  const section = /^(#{1,6}\s*)?(pracovní nabídka|popis|požadujeme|nabízíme|benefity|informace o pozici|va[cs]e role|your role|your day|about the role|about us|responsibilities|requirements|what (we|you)|co (tě|tebe|nás|tě čeká|se ti|nabízíme)|hlavní odpovědnosti|základní informace)\b/i;
+  let i = 0, seen = 0;
+  while (i < lines.length && seen < 16) {
+    const raw = lines[i], t = raw.replace(/^#{1,6}\s+/, "").trim();
+    if (!t) { i++; continue; }
+    if (section.test(t) && seen > 0) break;
+    seen++;
+    if (labels.test(t)) { i++; continue; }
+    const nt = norm(t);
+    if (skipVals.some((n) => nt === n || nt.startsWith(n) || n.startsWith(nt))) { i++; continue; }
+    if (t.length <= 80 && seen <= 6) { i++; continue; } // krátké meta-řádky v hlavičce
+    break;
+  }
+  return lines.slice(i).join("\n").replace(/^\n+/, "");
+}
+
+function factsHtml(s) {
+  const chips = [];
+  const add = (k, v, strong) => { if (v) chips.push(`<span class="chip${strong ? " strong" : ""}"><span class="k">${k}</span> ${esc(v)}</span>`); };
+  add("Plat", s.salary, true);
+  add("Forma", s.work_form, false);
+  add("Místo", s.location, false);
+  add("Uzávěrka", s.deadline, false);
+  add("Nástup", s.start, false);
+  return chips.length ? `<div class="facts">${chips.join("")}</div>` : "";
+}
+
 function summaryHtml(d) {
   const s = d.summary;
   if (!s) return "";
   const li = (a) => (a && a.length ? `<ul>${a.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : "");
   const row = (k, v) => (v ? `<dt>${k}</dt><dd>${v}</dd>` : "");
   return `<div class="summary">
-    <div class="sumhead"><b>Souhrn inzerátu</b><span class="note">automaticky shrnuto z textu níže</span></div>
+    <div class="sumhead"><b>Souhrn inzerátu</b></div>
+    ${factsHtml(s)}
     <dl>
       ${row("Náplň práce", s.role ? esc(s.role) : "")}
       ${row("Požadavky", li(s.requirements))}
       ${row("Nabídka", li(s.offer))}
-      ${row("Plat", s.salary ? esc(s.salary) : "")}
-      ${row("Forma práce", s.work_form ? esc(s.work_form) : "")}
       ${row("Jazyky", s.languages ? esc(s.languages) : "")}
-      ${row("Termín", s.deadline ? esc(s.deadline) : "")}
-      ${row("Místo", s.location ? esc(s.location) : "")}
     </dl>
   </div>`;
 }
@@ -344,15 +387,16 @@ function adTextSection(d) {
   const text = d.posting_clean || d.posting_text;
   const dead = (d.posting_error || "").includes("již neexistuje");
   const err = d.posting_error ? `<div class="alert ${dead ? "warn" : "err"}">${esc(d.posting_error)}${dead && text ? " Níže je text uložený z doby, kdy ještě běžel." : ""}</div>` : "";
-  const sumBtn = d.posting_text ? `<button class="link" id="resumBtn">${d.summary ? "Přegenerovat souhrn" : "Vytvořit souhrn"}</button>` : "";
+  const body = text ? trimLeadingMeta(text, d) : "";
+  const note = langNote(d.detected_lang);
   return `
     <div class="adbox">
-      <div class="adhead"><h3>Inzerát</h3><span class="note">${text ? `jazyk ${esc(d.detected_lang || "?")}` : ""}</span>
-        <span class="sp"></span>${sumBtn}
-        <a class="btn" href="${esc(safeUrl(d.url))}" target="_blank" rel="noopener noreferrer">Otevřít inzerát u portálu ↗</a></div>
+      <div class="adhead"><h3>Inzerát</h3>${note ? `<span class="note">${esc(note)}</span>` : ""}
+        <span class="sp"></span>
+        <a class="extlink" href="${esc(safeUrl(d.url))}" target="_blank" rel="noopener noreferrer">Otevřít inzerát u portálu ↗</a></div>
       ${err}
       ${summaryHtml(d)}
-      ${text ? `<div class="adtext">${mdToHtml(text)}</div>` : (d.posting_error ? "" : `<div class="note">Text inzerátu se stahuje…</div>`)}
+      ${body ? `<h4 class="adtitle">Celý text inzerátu</h4><div class="adtext">${mdToHtml(body)}</div>` : (d.posting_error ? "" : `<div class="note">Text inzerátu se stahuje…</div>`)}
     </div>`;
 }
 
@@ -395,7 +439,7 @@ function renderDetail() {
     <details ${d.posting_text ? "" : "open"}>
       <summary>Zdrojový text inzerátu – upravit / vložit ručně ${d.posting_text ? `(${d.posting_text.length} znaků)` : "(zatím nestažen)"}</summary>
       <textarea class="posting" id="posting" placeholder="Sem můžeš vložit text inzerátu ručně.">${esc(d.posting_text || "")}</textarea>
-      <div class="bar"><button id="refetchBtn">Stáhnout znovu</button><button id="savePostingBtn">Uložit vložený text</button></div>
+      <div class="bar"><button id="refetchBtn">Stáhnout znovu</button><button id="savePostingBtn">Uložit vložený text</button>${d.posting_text ? `<button class="link" id="resumBtn">${d.summary ? "Přegenerovat souhrn" : "Vytvořit souhrn"}</button>` : ""}</div>
     </details>
 
     <div class="grid3">
