@@ -50,6 +50,15 @@
   input[type=text], input[type=email], input[type=password], input[type=url], textarea, select { width:100%; padding:8px; border:1px solid var(--line); border-radius:8px; background:#fff; }
   textarea { min-height:280px; resize:vertical; }
   textarea.short { min-height:150px; }
+  .adbox { margin-top:14px; border-top:1px solid var(--line); padding-top:10px; }
+  .adhead { display:flex; align-items:center; gap:8px; flex-wrap:wrap; } .adhead h3 { margin:0; font-size:16px; } .adhead .sp { flex:1; }
+  .summary { background:#f2f6fb; border:1px solid #d5e1ee; border-radius:10px; padding:10px 12px; margin-top:8px; }
+  .summary .sumhead { display:flex; justify-content:space-between; gap:8px; margin-bottom:4px; }
+  .summary dl { display:grid; grid-template-columns:110px 1fr; gap:6px 12px; margin:0; font-size:14px; }
+  .summary dt { color:var(--mut); } .summary dd { margin:0; } .summary ul { margin:0; padding-left:18px; }
+  .adtext { margin-top:10px; font-size:14.5px; line-height:1.55; max-height:560px; overflow:auto; border:1px solid var(--line); border-radius:10px; padding:10px 14px; background:#fff; }
+  .adtext h4 { margin:14px 0 4px; font-size:15px; } .adtext p { margin:6px 0; } .adtext ul { margin:4px 0 8px; padding-left:20px; } .adtext p.sub { margin-bottom:2px; }
+  @media (max-width:640px) { .summary dl { grid-template-columns:1fr; gap:2px; } .summary dt { margin-top:6px; } }
   textarea.posting { min-height:140px; font-size:13px; }
   textarea.redirect { min-height:80px; font-size:13px; }
   .bar { display:flex; gap:8px; flex-wrap:wrap; margin-top:10px; align-items:center; }

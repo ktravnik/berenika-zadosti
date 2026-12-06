@@ -283,9 +283,78 @@ async function openOffer(id) {
   $("#main").classList.add("showdetail");
   renderDetail();
   if (!CUR.posting_text && !CUR.posting_error && !CUR.draft_body) fetchPosting(true);
+  else if (CUR.posting_text && !CUR.summary) summarizeNow(false); // souhrn se vytváří jen jednou, pak je uložený
+}
+
+const SUM_TRIED = new Set();
+async function summarizeNow(force) {
+  const id = CUR.id;
+  if (!force) { if (SUM_TRIED.has(id)) return; SUM_TRIED.add(id); }
+  try {
+    if (force) toast("Vytvářím souhrn…");
+    await call("summarize", { id, force });
+    if (CUR && CUR.id === id) { await reloadDetail(true); loadList(); }
+  } catch (e) { if (force) toast(e.message, 6000); }
 }
 
 // ------------------------------------------------------------------ nabídky: detail
+
+// Mini-markdown (jen nadpisy „## “, odrážky „- “, odstavce) – vždy po escapování, žádné HTML ze zdroje.
+function mdToHtml(src) {
+  const lines = String(src || "").replace(/\r/g, "").split("\n");
+  const out = [];
+  let list = false, para = [];
+  const flushPara = () => { if (para.length) { out.push(`<p>${para.map(esc).join("<br>")}</p>`); para = []; } };
+  const closeList = () => { if (list) { out.push("</ul>"); list = false; } };
+  for (const raw of lines) {
+    const l = raw.trim();
+    if (!l) { flushPara(); closeList(); continue; }
+    let m;
+    if ((m = l.match(/^#{1,6}\s+(.*)$/))) { flushPara(); closeList(); out.push(`<h4>${esc(m[1])}</h4>`); continue; }
+    if ((m = l.match(/^[-*•]\s+(.*)$/))) { flushPara(); if (!list) { out.push("<ul>"); list = true; } out.push(`<li>${esc(m[1])}</li>`); continue; }
+    closeList();
+    if (l.length <= 60 && /:$/.test(l)) { flushPara(); out.push(`<p class="sub"><b>${esc(l)}</b></p>`); continue; }
+    para.push(l);
+  }
+  flushPara(); closeList();
+  return out.join("");
+}
+
+function summaryHtml(d) {
+  const s = d.summary;
+  if (!s) return "";
+  const li = (a) => (a && a.length ? `<ul>${a.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : "");
+  const row = (k, v) => (v ? `<dt>${k}</dt><dd>${v}</dd>` : "");
+  return `<div class="summary">
+    <div class="sumhead"><b>Souhrn inzerátu</b><span class="note">automaticky shrnuto z textu níže</span></div>
+    <dl>
+      ${row("Náplň práce", s.role ? esc(s.role) : "")}
+      ${row("Požadavky", li(s.requirements))}
+      ${row("Nabídka", li(s.offer))}
+      ${row("Plat", s.salary ? esc(s.salary) : "")}
+      ${row("Forma práce", s.work_form ? esc(s.work_form) : "")}
+      ${row("Jazyky", s.languages ? esc(s.languages) : "")}
+      ${row("Termín", s.deadline ? esc(s.deadline) : "")}
+      ${row("Místo", s.location ? esc(s.location) : "")}
+    </dl>
+  </div>`;
+}
+
+function adTextSection(d) {
+  const text = d.posting_clean || d.posting_text;
+  const dead = (d.posting_error || "").includes("již neexistuje");
+  const err = d.posting_error ? `<div class="alert ${dead ? "warn" : "err"}">${esc(d.posting_error)}${dead && text ? " Níže je text uložený z doby, kdy ještě běžel." : ""}</div>` : "";
+  const sumBtn = d.posting_text ? `<button class="link" id="resumBtn">${d.summary ? "Přegenerovat souhrn" : "Vytvořit souhrn"}</button>` : "";
+  return `
+    <div class="adbox">
+      <div class="adhead"><h3>Inzerát</h3><span class="note">${text ? `jazyk ${esc(d.detected_lang || "?")}` : ""}</span>
+        <span class="sp"></span>${sumBtn}
+        <a class="btn" href="${esc(safeUrl(d.url))}" target="_blank" rel="noopener noreferrer">Otevřít inzerát u portálu ↗</a></div>
+      ${err}
+      ${summaryHtml(d)}
+      ${text ? `<div class="adtext">${mdToHtml(text)}</div>` : (d.posting_error ? "" : `<div class="note">Text inzerátu se stahuje…</div>`)}
+    </div>`;
+}
 
 function renderDetail() {
   const d = CUR;
@@ -298,7 +367,7 @@ function renderDetail() {
   $("#detail").innerHTML = `
     ${backBtn()}
     <h2>${esc(d.title)} <span class="badge b-${esc(d.status)}">${esc(STATUS_CZ[d.status] || d.status)}</span></h2>
-    <div class="note">${esc(d.employer)}${d.deadline ? " · deadline " + esc(d.deadline) : ""} · <a href="${esc(safeUrl(d.url))}" target="_blank" rel="noopener noreferrer">inzerát ↗</a></div>
+    <div class="note">${esc(d.employer)}${d.deadline ? " · deadline " + esc(d.deadline) : ""}</div>
     <dl class="props">
       <dt>Lokalita</dt><dd>${esc(d.city || "neuvedena")}</dd>
       <dt>Forma práce</dt><dd>${esc(formLabel(d))}</dd>
@@ -311,6 +380,8 @@ function renderDetail() {
     ${d.same_employer_warning ? `<div class="alert warn">${esc(d.same_employer_warning)}</div>` : ""}
     ${done ? `<div class="alert ok">Žádost už má stav „${esc(STATUS_CZ[d.status])}“.</div>` : ""}
 
+    ${adTextSection(d)}
+
     <details>
       <summary>Změnit způsob přihlášení / odkaz / kontakt</summary>
       <div class="grid3">
@@ -322,8 +393,7 @@ function renderDetail() {
     </details>
 
     <details ${d.posting_text ? "" : "open"}>
-      <summary>Text inzerátu ${d.posting_text ? `(${d.posting_text.length} znaků, jazyk ${esc(d.detected_lang || "?")})` : "(zatím nestažen)"}</summary>
-      ${d.posting_error ? `<div class="alert ${d.posting_error.includes("již neexistuje") ? "warn" : "err"}">${esc(d.posting_error)}</div>` : ""}
+      <summary>Zdrojový text inzerátu – upravit / vložit ručně ${d.posting_text ? `(${d.posting_text.length} znaků)` : "(zatím nestažen)"}</summary>
       <textarea class="posting" id="posting" placeholder="Sem můžeš vložit text inzerátu ručně.">${esc(d.posting_text || "")}</textarea>
       <div class="bar"><button id="refetchBtn">Stáhnout znovu</button><button id="savePostingBtn">Uložit vložený text</button></div>
     </details>
@@ -381,6 +451,7 @@ function renderDetail() {
   bindBack(loadList);
   const on = (sel, ev, fn) => { const el = $(sel); if (el) el[ev] = fn; };
   on("#saveApplyBtn", "onclick", saveApply);
+  on("#resumBtn", "onclick", () => summarizeNow(true));
   on("#refetchBtn", "onclick", () => fetchPosting(false));
   on("#savePostingBtn", "onclick", savePosting);
   on("#genBtn", "onclick", generate);
