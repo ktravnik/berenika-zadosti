@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="cs">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex, nofollow">
+<title>Žádosti o práci</title>
+<style>
+  :root { --bg:#f6f5f2; --card:#fff; --ink:#1d1d1f; --mut:#6b6b70; --line:#e3e1dc; --acc:#2f5d8a; --warn:#b26b00; --err:#b3261e; --ok:#2e7d32; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; background:var(--bg); color:var(--ink); }
+  header { display:flex; gap:8px; align-items:center; padding:10px 14px; background:var(--card); border-bottom:1px solid var(--line); position:sticky; top:0; z-index:5; flex-wrap:wrap; }
+  header h1 { font-size:17px; margin:0; flex:1; min-width:140px; }
+  nav.views { display:flex; gap:6px; flex-wrap:wrap; }
+  nav.views button.on { background:var(--acc); color:#fff; border-color:var(--acc); }
+  button, select, input, textarea { font:inherit; }
+  button, a.btn { border:1px solid var(--line); background:#fff; border-radius:8px; padding:7px 12px; cursor:pointer; color:var(--ink); text-decoration:none; display:inline-block; }
+  button.primary, a.btn.primary { background:var(--acc); color:#fff; border-color:var(--acc); }
+  a.btn.big { font-size:16px; font-weight:600; padding:11px 16px; }
+  button.danger { color:var(--err); }
+  button.link { border:none; background:none; color:var(--acc); text-decoration:underline; padding:4px 0; }
+  button:disabled { opacity:.5; cursor:not-allowed; }
+  .tabs { display:flex; gap:6px; padding:10px 14px; overflow-x:auto; }
+  .tabs button.on { background:var(--ink); color:#fff; border-color:var(--ink); }
+  main { display:grid; grid-template-columns: minmax(300px, 40%) 1fr; gap:14px; padding:0 14px 30px; }
+  main.single { grid-template-columns: 1fr; max-width:760px; margin:0 auto; }
+  .list { display:flex; flex-direction:column; gap:6px; }
+  .row { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:9px 11px; cursor:pointer; }
+  .row.sel { outline:2px solid var(--acc); }
+  .row .t { font-weight:600; }
+  .row .m { color:var(--mut); font-size:13px; }
+  .row .loc { margin-top:4px; display:flex; flex-wrap:wrap; gap:6px; }
+  .chip { display:inline-block; font-size:12px; padding:2px 8px; border-radius:999px; background:#eef2f6; color:#243547; }
+  .chip .k { font-weight:600; color:var(--mut); margin-right:3px; }
+  .am-email { background:#e3f4e6; color:#1f5d2a; } .am-form { background:#e6ecfb; color:#23407a; } .am-unknown { background:#f3ecdf; color:#6b4b12; }
+  .filters { display:flex; gap:10px; align-items:end; padding:0 14px 10px; flex-wrap:wrap; }
+  .filters label { margin:0; }
+  .filters select { width:auto; }
+  .props { display:grid; grid-template-columns:150px 1fr; gap:4px 12px; margin:10px 0; font-size:14px; }
+  .props dt { color:var(--mut); } .props dd { margin:0; font-weight:600; }
+  .help { background:#eef6ee; border:1px solid #c9e2c9; color:#215c28; padding:10px 12px; border-radius:10px; margin-top:12px; font-size:14px; }
+  .box { border:1px solid var(--line); border-radius:10px; padding:10px 12px; margin-top:12px; }
+  .box.formbox { background:#f2f5fc; border-color:#cdd8f0; }
+  .badge { display:inline-block; font-size:11px; padding:1px 7px; border-radius:20px; background:#eee; margin-left:4px; vertical-align:middle; }
+  .b-new{background:#e3eefb}.b-drafted,.b-draft{background:#fff3d6}.b-sent,.b-applied,.b-applied_form{background:#dff1df}.b-skipped{background:#eee}.b-filtered{background:#f6dedd}
+  .detail { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:14px; align-self:start; position:sticky; top:62px; max-height:calc(100vh - 76px); overflow:auto; }
+  .detail h2 { margin:0 0 4px; font-size:18px; }
+  label { display:block; font-size:13px; color:var(--mut); margin-top:10px; }
+  input[type=text], input[type=email], input[type=password], input[type=url], textarea, select { width:100%; padding:8px; border:1px solid var(--line); border-radius:8px; background:#fff; }
+  textarea { min-height:280px; resize:vertical; }
+  textarea.short { min-height:150px; }
+  textarea.posting { min-height:140px; font-size:13px; }
+  textarea.redirect { min-height:80px; font-size:13px; }
+  .bar { display:flex; gap:8px; flex-wrap:wrap; margin-top:10px; align-items:center; }
+  .grid3 { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; }
+  .note { font-size:13px; color:var(--mut); }
+  .count.over { color:var(--err); font-weight:700; }
+  .alert { padding:8px 10px; border-radius:8px; margin-top:8px; font-size:14px; }
+  .alert.warn { background:#fff4e0; color:var(--warn); }
+  .alert.err { background:#fde8e7; color:var(--err); }
+  .alert.ok { background:#e6f4e6; color:var(--ok); }
+  .alert.big { font-weight:700; border:2px solid var(--warn); }
+  ul.checks { list-style:none; padding:0; margin:6px 0; font-size:14px; }
+  ul.checks li::before { margin-right:6px; }
+  ul.checks li.ok { color:var(--ok); } ul.checks li.ok::before { content:"✓"; }
+  ul.checks li.warn { color:var(--warn); } ul.checks li.warn::before { content:"⚠"; }
+  ul.checks li.error { color:var(--err); } ul.checks li.error::before { content:"✗"; }
+  details { margin-top:10px; }
+  ol.steps li { margin-bottom:14px; }
+  #login { max-width:360px; margin:12vh auto; background:var(--card); padding:22px; border-radius:12px; border:1px solid var(--line); }
+  #toast { position:fixed; bottom:16px; left:50%; transform:translateX(-50%); background:var(--ink); color:#fff; padding:9px 16px; border-radius:20px; display:none; z-index:20; max-width:90vw; }
+  table { border-collapse:collapse; width:100%; font-size:14px; } td, th { border-bottom:1px solid var(--line); padding:6px; text-align:left; }
+  .hidden { display:none !important; }
+  .back { display:none; }
+  @media (max-width: 800px) {
+    main { grid-template-columns: 1fr; }
+    .detail { position:static; max-height:none; }
+    main.showdetail .list { display:none; }
+    main:not(.showdetail):not(.single) .detail { display:none; }
+    .back { display:inline-block; }
+    .grid3 { grid-template-columns:1fr; }
+    .props { grid-template-columns:120px 1fr; }
+  }
+</style>
+</head>
+<body>
+<div id="login" class="hidden">
+  <h2 style="margin-top:0">Přihlášení</h2>
+  <form id="loginForm">
+    <label for="email">E-mail</label>
+    <input type="email" id="email" autocomplete="username" required>
+    <label for="pw">Heslo</label>
+    <input type="password" id="pw" autocomplete="current-password" required>
+    <div class="bar"><button class="primary" type="submit">Přihlásit</button></div>
+    <div id="loginErr" class="alert err hidden"></div>
+  </form>
+</div>
+
+<div id="app" class="hidden">
+  <header>
+    <h1>Žádosti o práci</h1>
+    <nav class="views" id="views">
+      <button data-view="offers">Nabídky</button>
+      <button data-view="spont">Spontánní přihlášky</button>
+      <button data-view="gmail">Gmail</button>
+      <button data-view="costs">Náklady</button>
+    </nav>
+    <span class="note" id="quota"></span>
+    <button id="logoutBtn">Odhlásit</button>
+  </header>
+  <div class="tabs" id="tabs"></div>
+  <div class="filters" id="filters"></div>
+  <main id="main">
+    <div class="list" id="list"></div>
+    <div class="detail" id="detail"><p class="note">Vyber položku vlevo.</p></div>
+  </main>
+</div>
+<div id="toast"></div>
+<script type="module" src="./app.js"></script>
+</body>
+</html>
