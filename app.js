@@ -18,6 +18,9 @@ const TABS = [["active", "K práci"], ["new", "Nové"], ["drafted", "Koncepty"],
 const SPONT_TABS = [["active", "K práci"], ["new", "Nové"], ["draft", "Koncepty"], ["sent", "Odesláno"], ["skipped", "Přeskočeno"], ["", "Vše"]];
 const AM_LABEL = { email: "E-mail", form: "Formulář u zaměstnavatele", unknown: "Nejasné" };
 
+const REPLY_STATUS_CZ = { sent: "odesláno", acknowledged: "potvrzeno", replied: "odpověď", info_requested: "doplnit", interview: "pohovor", rejected: "zamítnuto", offer: "nabídka" };
+const REPLY_CLASS_CZ = { reply: "odpověď", interview: "pozvánka na pohovor", rejection: "zamítnutí", info_request: "žádost o doplnění", auto_ack: "automatická potvrzenka", offer: "nabídka", other: "jiné" };
+const GMAIL_ACCOUNT = "munteanuberenika@gmail.com";
 let META = null, VIEW = "offers", TAB = "active", WF = "", AM = "", STAB = "active", SLANG = "", CUR = null, SCUR = null, checkTimer = null;
 
 // ------------------------------------------------------------------ API
@@ -223,6 +226,7 @@ function setView(v) {
   if (v === "spont") return loadSpontList();
   main.classList.add("single");
   $("#list").classList.add("hidden");
+  if (v === "replies") return showRepliesView();
   if (v === "cvs") return showCvView();
   if (v === "gmail") return showGmail();
   if (v === "costs") return showCosts();
@@ -266,7 +270,7 @@ async function loadList() {
   if (!data.offers.length) { list.innerHTML = `<p class="note">Žádné nabídky v této záložce.</p>`; return; }
   list.innerHTML = data.offers.map((o) => `
     <div class="row ${CUR && CUR.id === o.id ? "sel" : ""}" data-id="${o.id}">
-      <div class="t">${esc(o.title)} <span class="badge b-${esc(o.status)}">${esc(STATUS_CZ[o.status] || o.status)}</span></div>
+      <div class="t">${esc(o.title)} <span class="badge b-${esc(o.status)}">${esc(STATUS_CZ[o.status] || o.status)}</span>${replyBadge(o)}</div>
       <div class="m">${esc(o.employer)}${o.deadline ? " · do " + esc(o.deadline) : ""}</div>
       <div class="loc">
         <span class="chip"><span class="k">Lokalita</span>${esc(o.city || "neuvedena")}</span>
@@ -411,7 +415,7 @@ function renderDetail() {
   const applyHref = safeUrl(d.apply_url || d.url);
   $("#detail").innerHTML = `
     ${backBtn()}
-    <h2>${esc(d.title)} <span class="badge b-${esc(d.status)}">${esc(STATUS_CZ[d.status] || d.status)}</span></h2>
+    <h2>${esc(d.title)} <span class="badge b-${esc(d.status)}">${esc(STATUS_CZ[d.status] || d.status)}</span>${replyBadge(d)}</h2>
     <div class="note">${esc(d.employer)}${d.deadline ? " · deadline " + esc(d.deadline) : ""}</div>
     <dl class="props">
       <dt>Lokalita</dt><dd>${esc(d.city || "neuvedena")}</dd>
@@ -424,6 +428,7 @@ function renderDetail() {
     ${d.status === "filtered" ? `<div class="alert warn">${esc(d.filter_reason)}</div>` : ""}
     ${d.same_employer_warning ? `<div class="alert warn">${esc(d.same_employer_warning)}</div>` : ""}
     ${done ? `<div class="alert ok">Žádost už má stav „${esc(STATUS_CZ[d.status])}“.</div>` : ""}
+    ${commSection(d, "offer")}
 
     ${adTextSection(d)}
 
@@ -496,6 +501,7 @@ function renderDetail() {
 
   renderChecks(d.checks);
   updateCounters();
+  bindComm("offer", d.id);
   bindBack(loadList);
   const on = (sel, ev, fn) => { const el = $(sel); if (el) el[ev] = fn; };
   on("#saveApplyBtn", "onclick", saveApply);
@@ -637,7 +643,7 @@ async function loadSpontList() {
   if (!data.items.length) { list.innerHTML = `<p class="note">Zatím tu nic není (seznam nahraje správce).</p>`; return; }
   list.innerHTML = data.items.map((s) => `
     <div class="row ${SCUR && SCUR.id === s.id ? "sel" : ""}" data-id="${s.id}">
-      <div class="t">${esc(s.organisation)} <span class="badge b-${esc(s.status)}">${esc(STATUS_CZ[s.status] || s.status)}</span></div>
+      <div class="t">${esc(s.organisation)} <span class="badge b-${esc(s.status)}">${esc(STATUS_CZ[s.status] || s.status)}</span>${replyBadge(s)}</div>
       <div class="m">${esc(s.contact_name || "kontakt neuveden")}${s.contact_role ? ", " + esc(s.contact_role) : ""}${s.contact_email ? " · " + esc(s.contact_email) : " · bez e-mailu"}</div>
       <div class="loc">
         <span class="chip"><span class="k">Město</span>${esc(s.city || "–")}</span>
@@ -671,7 +677,7 @@ function renderSpont() {
   const block = spontSendBlock(s);
   $("#detail").innerHTML = `
     ${backBtn()}
-    <h2>${esc(s.organisation)} <span class="badge b-${esc(s.status)}">${esc(STATUS_CZ[s.status] || s.status)}</span></h2>
+    <h2>${esc(s.organisation)} <span class="badge b-${esc(s.status)}">${esc(STATUS_CZ[s.status] || s.status)}</span>${replyBadge(s)}</h2>
     <div class="note">${esc(s.city || "")}${s.source_url ? ` · <a href="${esc(safeUrl(s.source_url))}" target="_blank" rel="noopener noreferrer">zdroj ↗</a>` : ""}${s.last_sent_at ? " · naposledy odesláno " + esc(String(s.last_sent_at).slice(0, 10)) : ""}</div>
     <dl class="props">
       <dt>Kontakt</dt><dd>${esc(s.contact_name || "neuveden")}${s.contact_role ? ", " + esc(s.contact_role) : ""}</dd>
@@ -682,6 +688,7 @@ function renderSpont() {
     ${s.why ? `<p class="note"><b>Proč:</b> ${esc(s.why)}</p>` : ""}
     ${s.angle ? `<p class="note"><b>Úhel:</b> ${esc(s.angle)}</p>` : ""}
     ${s.blocked_reason && !sent ? `<div class="alert warn">${esc(s.blocked_reason)}</div>` : ""}
+    ${commSection(s, "spontaneous")}
 
     <label>Kontaktní e-mail (příjemce)</label>
     <input type="email" id="sEmail" value="${esc(s.contact_email || "")}" ${sent ? "disabled" : ""}>
@@ -717,6 +724,7 @@ function renderSpont() {
     ${historyHtml(s.history)}`;
   renderChecks(s.checks);
   $("#wc").textContent = `– ${wordCount($("#body").value)} slov`;
+  bindComm("spontaneous", s.id);
   bindBack(loadSpontList);
   $("#body").addEventListener("input", () => { $("#wc").textContent = `– ${wordCount($("#body").value)} slov`; scheduleSpontCheck(); });
   $("#sSubject").addEventListener("input", scheduleSpontCheck);
@@ -1146,6 +1154,128 @@ function openCvManagerModal(selId) {
 function showCvView() {
   $("#detail").innerHTML = `<h2>Moje CV</h2><p class="note">Vyber, které CV půjde jako příloha. Můžeš nahrát vlastní (PDF nebo DOCX) a před odesláním si kdykoli otevřít náhled.</p><div id="cvMgr"></div>`;
   renderCvManager($("#cvMgr"));
+}
+
+
+// ------------------------------------------------------------------ komunikace s zaměstnavateli
+
+function replyBadge(o) {
+  return o && o.reply_status ? ` <span class="badge rs-${esc(o.reply_status)}" title="Stav podle odpovědí zaměstnavatele">${esc(REPLY_STATUS_CZ[o.reply_status] || o.reply_status)}</span>` : "";
+}
+function gmailThreadLink(r) {
+  const id = r.thread_id || (String(r.gmail_message_id || "").startsWith("manual:") ? "" : r.gmail_message_id);
+  if (!id || !/^[0-9A-Za-z]{6,40}$/.test(id)) return "";
+  return `https://mail.google.com/mail/u/?authuser=${GMAIL_ACCOUNT}#all/${id}`;
+}
+function fmtDateTime(iso) {
+  const d = new Date(iso);
+  return isNaN(d) ? "" : d.toLocaleDateString("cs-CZ") + " " + d.toLocaleTimeString("cs-CZ", { hour: "2-digit", minute: "2-digit" });
+}
+function replyItemHtml(r, { withTarget = false } = {}) {
+  const href = gmailThreadLink(r);
+  return `<li class="rp rc-${esc(r.classification)}" data-rid="${r.id}">
+    <div class="rh"><span class="rd">${esc(fmtDateTime(r.received_at))}</span>
+      <span class="chip rcl rc-${esc(r.classification)}">${esc(REPLY_CLASS_CZ[r.classification] || r.classification)}</span>
+      ${r.source === "manual" ? `<span class="chip">ručně</span>` : ""}</div>
+    <div class="rf">${esc(r.from_addr || "")}</div>
+    ${r.subject ? `<div class="rs"><b>${esc(r.subject)}</b></div>` : ""}
+    ${r.summary ? `<div class="rsum">${esc(r.summary)}</div>` : (r.snippet ? `<div class="rsum">${esc(r.snippet)}</div>` : "")}
+    ${r.note ? `<div class="note">Poznámka: ${esc(r.note)}</div>` : ""}
+    ${withTarget ? `<div class="note">${r.target ? `K: <a href="#" data-open="${esc(r.target.kind)}:${r.target.id}">${esc(r.target.label)}</a>` : `<b>Nepřiřazeno</b> – vyber nabídku níže`}</div>` : ""}
+    <div class="ra">${href ? `<a href="${esc(href)}" target="_blank" rel="noopener noreferrer">Otevřít v Gmailu ↗</a>` : ""}
+      <button class="link" data-rdel="${r.id}">Smazat záznam</button></div>
+  </li>`;
+}
+function commSection(d, kind) {
+  const reps = d.replies || [];
+  const auto = !d.reply_status_manual;
+  const statusSel = `<option value="">automaticky z odpovědí${auto && d.reply_status ? " (teď: " + esc(REPLY_STATUS_CZ[d.reply_status]) + ")" : ""}</option>` +
+    Object.entries(REPLY_STATUS_CZ).map(([k, v]) => `<option value="${k}" ${d.reply_status_manual && d.reply_status === k ? "selected" : ""}>${esc(v)}</option>`).join("");
+  return `<section class="comm" id="comm">
+    <h3>Komunikace ${replyBadge(d)}</h3>
+    ${reps.length ? `<ol class="tl">${reps.map((r) => replyItemHtml(r)).join("")}</ol>` : `<p class="note">Zatím žádná odpověď od zaměstnavatele. Odpovědi se sem doplňují z e-mailu automaticky, případně přidej vlastní záznam.</p>`}
+    <div class="bar rsbar">
+      <label>Stav žádosti <select id="rsSel">${statusSel}</select></label>
+      <input id="rsNote" type="text" maxlength="500" placeholder="Poznámka (třeba termín pohovoru)" value="${esc(d.reply_note || "")}">
+      <button id="rsSave">Uložit stav</button>
+    </div>
+    <details class="rsadd"><summary>+ Přidat záznam o komunikaci ručně</summary>
+      <div class="bar">
+        <label>Datum <input id="raDate" type="date" value="${new Date().toISOString().slice(0, 10)}"></label>
+        <label>Typ <select id="raCls">${Object.entries(REPLY_CLASS_CZ).map(([k, v]) => `<option value="${k}">${esc(v)}</option>`).join("")}</select></label>
+      </div>
+      <input id="raFrom" type="text" maxlength="200" placeholder="Od koho (jméno nebo e-mail)">
+      <textarea id="raSum" rows="3" maxlength="600" placeholder="Co v odpovědi stojí (stručně)"></textarea>
+      <div class="bar"><button id="raSave">Přidat do komunikace</button></div>
+    </details>
+  </section>`;
+}
+function bindComm(kind, id) {
+  const sec = $("#comm"); if (!sec) return;
+  const target = { kind, id };
+  const apply = (res) => {
+    const cur = kind === "offer" ? CUR : SCUR;
+    if (cur && cur.id === id) Object.assign(cur, { reply_status: res.reply_status, reply_status_manual: res.reply_status_manual, reply_note: res.reply_note, last_reply_at: res.last_reply_at, ...(res.replies ? { replies: res.replies } : {}) });
+    sec.outerHTML = commSection(cur, kind);
+    bindComm(kind, id);
+    const h2 = $("#detail h2"); if (h2) { h2.querySelectorAll(".badge[class*='rs-']").forEach((b) => b.remove()); h2.insertAdjacentHTML("beforeend", replyBadge(cur)); }
+  };
+  const refresh = async () => apply(await call("reply-detail", target));
+  $("#rsSave").onclick = async () => {
+    try { apply(await call("reply-status", { ...target, reply_status: $("#rsSel").value, note: $("#rsNote").value })); toast("Stav uložen."); } catch (e) { toast(e.message, 6000); }
+  };
+  $("#raSave").onclick = async () => {
+    const date = $("#raDate").value; const sum = $("#raSum").value.trim();
+    if (!sum) return toast("Napiš aspoň stručně, co v odpovědi stojí.", 5000);
+    try {
+      apply(await call("reply-add", { ...target, received_at: date ? new Date(date + "T12:00:00").toISOString() : undefined, classification: $("#raCls").value, from: $("#raFrom").value, summary: sum, subject: "" }));
+      toast("Záznam přidán.");
+    } catch (e) { toast(e.message, 6000); }
+  };
+  sec.querySelectorAll("[data-rdel]").forEach((b) => (b.onclick = async () => {
+    if (!confirm("Smazat tento záznam z komunikace? (E-mail v Gmailu zůstane.)")) return;
+    try { await call("reply-delete", { reply_id: +b.dataset.rdel }); await refresh(); toast("Záznam smazán."); } catch (e) { toast(e.message, 6000); }
+  }));
+}
+
+async function showRepliesView(onlyUnassigned = false) {
+  let data;
+  try { data = await call("reply-list", { scope: onlyUnassigned ? "unassigned" : "all" }); } catch (e) { return toast(e.message, 6000); }
+  const reps = data.replies || [];
+  const un = reps.filter((r) => !r.target);
+  let options = "";
+  if (un.length) {
+    try {
+      const [o, sp] = await Promise.all([call("list", { status: "" }), call("spont-list", { status: "" })]);
+      options = `<option value="">Přiřadit k…</option><optgroup label="Nabídky">${o.offers.map((x) => `<option value="offer:${x.id}">${esc(x.employer || "")} – ${esc(x.title)}</option>`).join("")}</optgroup>` +
+        `<optgroup label="Spontánní">${sp.items.map((x) => `<option value="spontaneous:${x.id}">${esc(x.organisation)}</option>`).join("")}</optgroup>`;
+    } catch { /* bez přiřazování */ }
+  }
+  $("#detail").innerHTML = `<h2>Odpovědi zaměstnavatelů</h2>
+    <p class="note">Všechny odpovědi z e-mailu na jednom místě. U každé nabídky je najdeš i v sekci Komunikace.</p>
+    <div class="tabs"><button class="${onlyUnassigned ? "" : "on"}" id="rpAll">Všechny (${onlyUnassigned ? "…" : reps.length})</button>
+      <button class="${onlyUnassigned ? "on" : ""}" id="rpUn">Nepřiřazené (${onlyUnassigned ? reps.length : data.unassigned})</button></div>
+    ${reps.length ? `<ol class="tl wide">${reps.map((r) => replyItemHtml(r, { withTarget: true }) + (!r.target && options ? `<li class="asg" data-asg="${r.id}"><select>${options}</select> <button>Přiřadit</button></li>` : "")).join("")}</ol>` : `<p class="note">Zatím tu nic není.</p>`}`;
+  $("#rpAll").onclick = () => showRepliesView(false);
+  $("#rpUn").onclick = () => showRepliesView(true);
+  $("#detail").querySelectorAll("[data-rdel]").forEach((b) => (b.onclick = async () => {
+    if (!confirm("Smazat tento záznam? (E-mail v Gmailu zůstane.)")) return;
+    try { await call("reply-delete", { reply_id: +b.dataset.rdel }); showRepliesView(onlyUnassigned); } catch (e) { toast(e.message, 6000); }
+  }));
+  $("#detail").querySelectorAll("[data-asg]").forEach((li) => {
+    li.querySelector("button").onclick = async () => {
+      const v = li.querySelector("select").value; if (!v) return toast("Vyber nabídku.", 4000);
+      const [kind, id] = v.split(":");
+      try { await call("reply-assign", { reply_id: +li.dataset.asg, kind, id: +id }); toast("Přiřazeno."); showRepliesView(onlyUnassigned); } catch (e) { toast(e.message, 6000); }
+    };
+  });
+  $("#detail").querySelectorAll("[data-open]").forEach((a) => (a.onclick = (ev) => {
+    ev.preventDefault();
+    const [kind, id] = a.dataset.open.split(":");
+    setView(kind === "offer" ? "offers" : "spont");
+    TAB = ""; STAB = "";
+    (kind === "offer" ? loadList() : loadSpontList()).then(() => (kind === "offer" ? openOffer(+id) : openSpont(+id)));
+  }));
 }
 
 // ------------------------------------------------------------------ náklady

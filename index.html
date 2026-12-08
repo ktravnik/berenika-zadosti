@@ -42,8 +42,22 @@
   .help { background:#eef6ee; border:1px solid #c9e2c9; color:#215c28; padding:10px 12px; border-radius:10px; margin-top:12px; font-size:14px; }
   .box { border:1px solid var(--line); border-radius:10px; padding:10px 12px; margin-top:12px; }
   .box.formbox { background:#f2f5fc; border-color:#cdd8f0; }
+  .comm { margin:14px 0; padding:10px 12px; border:1px solid var(--line); border-radius:10px; background:#fbfcfe; }
+  .comm h3 { margin:0 0 6px; font-size:16px; }
+  ol.tl { list-style:none; margin:6px 0; padding:0 0 0 12px; border-left:3px solid #d5e1ee; }
+  ol.tl li.rp { position:relative; margin:0 0 12px; padding:0 0 0 10px; }
+  ol.tl li.rp::before { content:""; position:absolute; left:-19px; top:5px; width:11px; height:11px; border-radius:50%; background:#8aa4c0; }
+  li.rp.rc-interview::before, li.rp.rc-offer::before { background:#2e9b4e; } li.rp.rc-rejection::before { background:#c0392b; } li.rp.rc-info_request::before { background:#e0a020; }
+  li.rp .rh { display:flex; gap:8px; align-items:center; flex-wrap:wrap; font-size:13px; color:var(--mut); }
+  li.rp .rf { font-size:13px; color:var(--mut); } li.rp .rsum { margin:3px 0; font-size:14px; white-space:pre-wrap; }
+  li.rp .ra { font-size:13px; display:flex; gap:12px; align-items:center; flex-wrap:wrap; }
+  .chip.rc-interview,.chip.rc-offer{background:#d9f2d9}.chip.rc-rejection{background:#f6dedd}.chip.rc-info_request{background:#fff3d6}.chip.rc-auto_ack{background:#eef2f6}
+  .rsbar { align-items:center; flex-wrap:wrap; } .rsbar input { flex:1; min-width:180px; padding:6px 8px; border:1px solid var(--line); border-radius:8px; }
+  .rsadd input[type=text], .rsadd textarea { width:100%; box-sizing:border-box; margin-top:6px; padding:6px 8px; border:1px solid var(--line); border-radius:8px; }
+  ol.tl.wide li.asg { list-style:none; margin:-6px 0 12px 10px; }
   .badge { display:inline-block; font-size:11px; padding:1px 7px; border-radius:20px; background:#eee; margin-left:4px; vertical-align:middle; }
   .b-new{background:#e3eefb}.b-drafted,.b-draft{background:#fff3d6}.b-sent,.b-applied,.b-applied_form{background:#dff1df}.b-skipped{background:#eee}.b-filtered{background:#f6dedd}
+  .rs-acknowledged{background:#e8eef9}.rs-replied{background:#e6f0ff}.rs-info_requested{background:#fff3d6}.rs-interview{background:#d9f2d9;font-weight:600}.rs-rejected{background:#f6dedd}.rs-offer{background:#c8ecc8;font-weight:700}.rs-sent{background:#dff1df}
   .detail { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:14px; align-self:start; position:sticky; top:62px; max-height:calc(100vh - 76px); overflow:auto; }
   .detail h2 { margin:0 0 4px; font-size:18px; }
   label { display:block; font-size:13px; color:var(--mut); margin-top:10px; }
@@ -164,6 +178,7 @@
     <nav class="views" id="views">
       <button data-view="offers">Nabídky</button>
       <button data-view="spont">Spontánní přihlášky</button>
+      <button data-view="replies">Odpovědi</button>
       <button data-view="cvs">Moje CV</button>
       <button data-view="gmail">Gmail</button>
       <button data-view="costs">Náklady</button>
