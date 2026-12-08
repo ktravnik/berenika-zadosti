@@ -605,7 +605,7 @@ async function send() {
     if (!META.gmail_connected) throw new Error("Gmail není připojený.");
     await saveDraft(false);
     const to = $("#recipient").value.trim();
-    if (!confirm(`Opravdu odeslat e-mail na ${to}?\n\nPředmět: ${$("#subject").value}\nCV (příloha): ${cvLabel($("#cv").value)}\n\nNáhled přílohy si můžeš otevřít tlačítkem „Náhled CV“.`)) return;
+    if (!confirm(`Opravdu odeslat e-mail na ${to}?\n\nPředmět: ${$("#subject").value}\nCV: ${cvLabel($("#cv").value)}\nNázev přílohy u příjemce: ${attachName($("#cv").value)}\n\nNáhled přílohy si můžeš otevřít tlačítkem „Náhled CV“.`)) return;
     $("#sendBtn").disabled = true;
     await call("send", { id: CUR.id, confirm: true });
     toast("Odesláno."); refreshMeta(); await reloadDetail(); loadList();
@@ -770,7 +770,7 @@ async function spontSend() {
     SCUR = await call("spont-detail", { id: SCUR.id });
     const block = spontSendBlock(SCUR);
     if (block) { renderSpont(); throw new Error(block); }
-    if (!confirm(`Opravdu odeslat e-mail organizaci ${SCUR.organisation} na ${SCUR.contact_email}?\n\nPředmět: ${SCUR.draft_subject}\nCV (příloha): ${cvLabel($("#sCv") ? $("#sCv").value : SCUR.effective_cv)}\n\nNáhled přílohy si můžeš otevřít tlačítkem „Náhled CV“.`)) return;
+    if (!confirm(`Opravdu odeslat e-mail organizaci ${SCUR.organisation} na ${SCUR.contact_email}?\n\nPředmět: ${SCUR.draft_subject}\nCV: ${cvLabel($("#sCv") ? $("#sCv").value : SCUR.effective_cv)}\nNázev přílohy u příjemce: ${attachName($("#sCv") ? $("#sCv").value : SCUR.effective_cv)}\n\nNáhled přílohy si můžeš otevřít tlačítkem „Náhled CV“.`)) return;
     $("#sSendBtn").disabled = true;
     await call("send", { id: SCUR.id, kind: "spontaneous", confirm: true });
     toast("Odesláno."); refreshMeta();
@@ -826,6 +826,13 @@ const DOCX_MIME = "application/vnd.openxmlformats-officedocument.wordprocessingm
 const CV_CACHE = new Map(); // klíč CV -> Promise<{ info, blob }>  (náhled se po prvním otevření / předběžném načtení otevře okamžitě)
 
 const isCustomCv = (k) => /^u:[0-9a-f-]{36}$/.test(String(k || ""));
+const EMPLOYER_CV_BASENAME = "BerenikaMunteanuCV";
+// Název, pod kterým příloha reálně dorazí zaměstnavateli (vždy stejný, bez ohledu na to, které CV je vybrané).
+function attachName(key) {
+  const c = isCustomCv(key) ? (META.my_cvs || []).find((x) => x.key === key) : null;
+  return `${EMPLOYER_CV_BASENAME}.${c && c.ext === "docx" ? "docx" : "pdf"}`;
+}
+
 function cvLabel(key) {
   if (isCustomCv(key)) { const c = (META.my_cvs || []).find((x) => x.key === key); return c ? `${c.label} (vlastní)` : "vlastní CV (smazané)"; }
   return META.cv_files[key] || String(key || "");
