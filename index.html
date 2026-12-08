@@ -96,6 +96,22 @@
   #login, #setpw { max-width:360px; margin:12vh auto; background:var(--card); padding:22px; border-radius:12px; border:1px solid var(--line); }
   #toast { position:fixed; bottom:16px; left:50%; transform:translateX(-50%); background:var(--ink); color:#fff; padding:9px 16px; border-radius:20px; display:none; z-index:20; max-width:90vw; }
   table { border-collapse:collapse; width:100%; font-size:14px; } td, th { border-bottom:1px solid var(--line); padding:6px; text-align:left; }
+  .cvtools { margin-top:6px; } .cvtools .note { flex-basis:100%; }
+  .overlay { position:fixed; inset:0; background:rgba(20,20,25,.55); z-index:50; display:flex; align-items:center; justify-content:center; padding:2vh 2vw; }
+  .modal { background:var(--card); border-radius:12px; width:min(920px,100%); height:min(94vh,1200px); display:flex; flex-direction:column; box-shadow:0 10px 40px rgba(0,0,0,.35); overflow:hidden; }
+  .mhead { display:flex; align-items:center; gap:8px; padding:10px 12px; border-bottom:1px solid var(--line); flex-wrap:wrap; }
+  .mhead h3 { margin:0; font-size:16px; word-break:break-all; } .mhead .sp { flex:1; } .mhead .mbtns { display:flex; gap:6px; flex-wrap:wrap; }
+  .mclose { font-size:16px; line-height:1; padding:7px 10px; }
+  .mbody { flex:1; overflow:auto; background:#e9e8e4; }
+  .mbody .pad, .pad { padding:10px 14px; }
+  .cvmeta { background:var(--card); border-bottom:1px solid var(--line); }
+  .cvview { padding:12px 6px 24px; text-align:center; }
+  .pdfpage { display:block; margin:0 auto 12px; background:#fff; box-shadow:0 1px 6px rgba(0,0,0,.25); max-width:100%; }
+  .docxframe { width:calc(100% - 16px); height:70vh; margin:0 8px; border:1px solid var(--line); background:#fff; border-radius:8px; }
+  .modal .mbody:has(.cvrow) { background:var(--card); }
+  .cvrow { display:flex; align-items:center; gap:8px 12px; flex-wrap:wrap; justify-content:space-between; border:1px solid var(--line); border-radius:10px; padding:8px 10px; margin:6px 0; background:#fff; }
+  .cvname { min-width:180px; flex:1; word-break:break-word; } .cvact { display:flex; gap:6px; flex-wrap:wrap; align-items:center; } .cvact select { width:auto; padding:6px; }
+  @media (max-width:640px) { .overlay { padding:0; } .modal { height:100vh; border-radius:0; } }
   .hidden { display:none !important; }
   .back { display:none; }
   @media (max-width: 800px) {
@@ -148,6 +164,7 @@
     <nav class="views" id="views">
       <button data-view="offers">Nabídky</button>
       <button data-view="spont">Spontánní přihlášky</button>
+      <button data-view="cvs">Moje CV</button>
       <button data-view="gmail">Gmail</button>
       <button data-view="costs">Náklady</button>
     </nav>

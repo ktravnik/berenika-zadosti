@@ -223,6 +223,7 @@ function setView(v) {
   if (v === "spont") return loadSpontList();
   main.classList.add("single");
   $("#list").classList.add("hidden");
+  if (v === "cvs") return showCvView();
   if (v === "gmail") return showGmail();
   if (v === "costs") return showCosts();
 }
@@ -445,9 +446,10 @@ function renderDetail() {
     <div class="grid3">
       <div><label>Jazyk dopisu</label><select id="lang">${opt(META.langs, lang)}</select></div>
       <div><label>Model</label><select id="model">${opt(META.models, d.draft_model && META.models[d.draft_model] ? d.draft_model : META.default_model)}</select></div>
-      <div><label>CV</label><select id="cv">${opt(META.cv_files, cv)}</select></div>
+      <div><label>CV (příloha)</label><select id="cv">${cvOptionsHtml(cv)}</select></div>
     </div>
     <div id="cvWarn">${cvWarnHtml(cv)}</div>
+    ${cvToolsHtml("cv")}
     <div class="bar"><button class="primary" id="genBtn" ${done ? "disabled" : ""}>${d.draft_body ? "Vygenerovat znovu" : "Vygenerovat dopis"}</button><span class="note" id="genInfo"></span></div>
 
     ${showForm ? `
@@ -456,6 +458,7 @@ function renderDetail() {
         <a class="btn primary big" href="${esc(applyHref)}" target="_blank" rel="noopener noreferrer">Otevřít přihlášku u zaměstnavatele ↗</a>
         <button id="copyBtn">Kopírovat dopis</button>
         <button id="cvBtn">Stáhnout CV</button>
+        <button type="button" data-cvprev="cv">👁 Náhled CV</button>
       </div>
       <div class="note" style="margin-top:6px">Ve formuláři vlož dopis (nebo krátkou verzi, když má pole limit) a nahraj CV. Pak klikni na „Označit jako odesláno“.</div>
     </div>` : ""}
@@ -479,6 +482,7 @@ function renderDetail() {
       ${showEmail ? `
         <button class="primary" id="sendBtn" ${done || !META.gmail_connected ? "disabled" : ""}>Odeslat z Gmailu</button>
         <button id="emlBtn">Stáhnout .eml</button>
+        <button type="button" data-cvprev="cv">👁 Náhled CV</button>
         ${showForm ? "" : `<button id="copyBtn">Kopírovat dopis</button><button id="cvBtn">Stáhnout CV</button>`}` : ""}
     </div>
     ${showEmail ? gmailHint() : ""}
@@ -499,13 +503,15 @@ function renderDetail() {
   on("#refetchBtn", "onclick", () => fetchPosting(false));
   on("#savePostingBtn", "onclick", savePosting);
   on("#genBtn", "onclick", generate);
-  on("#cv", "onchange", () => { $("#cvWarn").innerHTML = cvWarnHtml($("#cv").value); scheduleCheck(); });
-  on("#lang", "onchange", () => { $("#cv").value = $("#lang").value; $("#cvWarn").innerHTML = cvWarnHtml($("#cv").value); scheduleCheck(); });
+  on("#cv", "onchange", () => { $("#cvWarn").innerHTML = cvWarnHtml($("#cv").value); prefetchCv($("#cv").value); scheduleCheck(); });
+  // změna jazyka dopisu přepne CV na předvolbu v daném jazyce – ale vlastní nahrané CV zůstane vybrané
+  on("#lang", "onchange", () => { if (!isCustomCv($("#cv").value)) $("#cv").value = $("#lang").value; $("#cvWarn").innerHTML = cvWarnHtml($("#cv").value); prefetchCv($("#cv").value); scheduleCheck(); });
+  prefetchCv(cv);
   ["#body", "#subject", "#recipient", "#short"].forEach((s) => { const el = $(s); if (el) el.addEventListener("input", () => { updateCounters(); scheduleCheck(); }); });
   on("#saveBtn", "onclick", () => saveDraft(true));
   on("#copyBtn", "onclick", () => copyText($("#body").value, "Dopis zkopírován."));
   on("#copyShortBtn", "onclick", () => copyText($("#short").value, "Krátká verze zkopírována."));
-  on("#cvBtn", "onclick", () => download("cv", { lang: $("#cv").value }));
+  on("#cvBtn", "onclick", () => download("cv", { cv: $("#cv").value }));
   on("#emlBtn", "onclick", downloadEml);
   on("#sendBtn", "onclick", send);
   on("#formDoneBtn", "onclick", () => setStatus("applied_form", "Označeno jako odesláno přes formulář.", "Označit jako odesláno přes formulář zaměstnavatele?"));
@@ -599,7 +605,7 @@ async function send() {
     if (!META.gmail_connected) throw new Error("Gmail není připojený.");
     await saveDraft(false);
     const to = $("#recipient").value.trim();
-    if (!confirm(`Opravdu odeslat e-mail na ${to}?\n\nPředmět: ${$("#subject").value}\nCV: ${META.cv_files[$("#cv").value]}`)) return;
+    if (!confirm(`Opravdu odeslat e-mail na ${to}?\n\nPředmět: ${$("#subject").value}\nCV (příloha): ${cvLabel($("#cv").value)}\n\nNáhled přílohy si můžeš otevřít tlačítkem „Náhled CV“.`)) return;
     $("#sendBtn").disabled = true;
     await call("send", { id: CUR.id, confirm: true });
     toast("Odesláno."); refreshMeta(); await reloadDetail(); loadList();
@@ -682,10 +688,11 @@ function renderSpont() {
 
     <div class="grid3">
       <div><label>Model</label><select id="sModel">${opt(META.models, s.draft_model && META.models[s.draft_model] ? s.draft_model : META.default_model)}</select></div>
-      <div><label>CV</label><select id="sCv">${opt(META.cv_files, cv)}</select></div>
+      <div><label>CV (příloha)</label><select id="sCv">${cvOptionsHtml(cv)}</select></div>
       <div><label>&nbsp;</label><button class="primary" id="sGenBtn" ${sent ? "disabled" : ""}>${s.draft_body ? "Vygenerovat znovu" : "Vygenerovat e-mail"}</button></div>
     </div>
     <div id="cvWarn">${cvWarnHtml(cv)}</div>
+    ${cvToolsHtml("sCv")}
     <div class="note" id="sGenInfo"></div>
 
     <label>Předmět</label>
@@ -698,6 +705,7 @@ function renderSpont() {
       <button id="sSaveBtn" ${sent ? "disabled" : ""}>Uložit koncept</button>
       <button class="primary" id="sSendBtn" ${block ? "disabled" : ""}>Odeslat z Gmailu</button>
       <button id="sEmlBtn">Stáhnout .eml</button>
+      <button type="button" data-cvprev="sCv">👁 Náhled CV</button>
       <button id="sCopyBtn">Kopírovat</button>
       <button id="sCvBtn">Stáhnout CV</button>
     </div>
@@ -712,13 +720,14 @@ function renderSpont() {
   bindBack(loadSpontList);
   $("#body").addEventListener("input", () => { $("#wc").textContent = `– ${wordCount($("#body").value)} slov`; scheduleSpontCheck(); });
   $("#sSubject").addEventListener("input", scheduleSpontCheck);
-  $("#sCv").onchange = () => { $("#cvWarn").innerHTML = cvWarnHtml($("#sCv").value); scheduleSpontCheck(); };
+  $("#sCv").onchange = () => { $("#cvWarn").innerHTML = cvWarnHtml($("#sCv").value); prefetchCv($("#sCv").value); scheduleSpontCheck(); };
+  prefetchCv(cv);
   $("#sGenBtn").onclick = spontGenerate;
   $("#sSaveBtn").onclick = () => spontSave(true);
   $("#sSendBtn").onclick = spontSend;
   $("#sEmlBtn").onclick = async () => { try { if (!sent) await spontSave(false); await download("eml", { id: s.id, kind: "spontaneous" }); } catch (e) { toast(e.message, 6000); } };
   $("#sCopyBtn").onclick = () => copyText(($("#sSubject").value ? $("#sSubject").value + "\n\n" : "") + $("#body").value, "E-mail zkopírován.");
-  $("#sCvBtn").onclick = () => download("cv", { lang: $("#sCv").value });
+  $("#sCvBtn").onclick = () => download("cv", { cv: $("#sCv").value });
   if ($("#sSkipBtn")) $("#sSkipBtn").onclick = () => spontStatus("skipped", "Přeskočeno.");
   if ($("#sRestoreBtn")) $("#sRestoreBtn").onclick = () => spontStatus(SCUR.draft_body ? "draft" : "new", "Vráceno.");
 }
@@ -761,7 +770,7 @@ async function spontSend() {
     SCUR = await call("spont-detail", { id: SCUR.id });
     const block = spontSendBlock(SCUR);
     if (block) { renderSpont(); throw new Error(block); }
-    if (!confirm(`Opravdu odeslat e-mail organizaci ${SCUR.organisation} na ${SCUR.contact_email}?\n\nPředmět: ${SCUR.draft_subject}`)) return;
+    if (!confirm(`Opravdu odeslat e-mail organizaci ${SCUR.organisation} na ${SCUR.contact_email}?\n\nPředmět: ${SCUR.draft_subject}\nCV (příloha): ${cvLabel($("#sCv") ? $("#sCv").value : SCUR.effective_cv)}\n\nNáhled přílohy si můžeš otevřít tlačítkem „Náhled CV“.`)) return;
     $("#sSendBtn").disabled = true;
     await call("send", { id: SCUR.id, kind: "spontaneous", confirm: true });
     toast("Odesláno."); refreshMeta();
@@ -807,6 +816,329 @@ async function showGmail() {
       toast(`Gmail ${r.message}.`); await refreshMeta(); showGmail();
     } catch (e) { toast(e.message, 8000); }
   };
+}
+
+// ------------------------------------------------------------------ CV: výběr, nahrání vlastního, rychlý náhled
+
+const PDFJS_BASE = "https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/";
+const MAMMOTH_URL = "https://cdn.jsdelivr.net/npm/mammoth@1.8.0/mammoth.browser.min.js";
+const DOCX_MIME = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+const CV_CACHE = new Map(); // klíč CV -> Promise<{ info, blob }>  (náhled se po prvním otevření / předběžném načtení otevře okamžitě)
+
+const isCustomCv = (k) => /^u:[0-9a-f-]{36}$/.test(String(k || ""));
+function cvLabel(key) {
+  if (isCustomCv(key)) { const c = (META.my_cvs || []).find((x) => x.key === key); return c ? `${c.label} (vlastní)` : "vlastní CV (smazané)"; }
+  return META.cv_files[key] || String(key || "");
+}
+function fmtSize(n) { return n >= 1048576 ? (n / 1048576).toFixed(1) + " MB" : Math.max(1, Math.round(n / 1024)) + " kB"; }
+function fmtDate(iso) { const d = new Date(iso); return isNaN(d) ? "" : d.toLocaleDateString("cs-CZ"); }
+
+function cvOptionsHtml(sel) {
+  const mine = META.my_cvs || [];
+  const stale = isCustomCv(sel) && !mine.some((c) => c.key === sel);
+  return `<optgroup label="Předvolby">${opt(META.cv_files, sel)}</optgroup>`
+    + (mine.length || stale ? `<optgroup label="Moje nahraná CV">${stale ? `<option value="${esc(sel)}" selected>(smazané CV)</option>` : ""}${mine.map((c) =>
+      `<option value="${esc(c.key)}" ${c.key === sel ? "selected" : ""}>${esc(c.label)}${c.lang ? ` (${esc(c.lang.toUpperCase())})` : ""}</option>`).join("")}</optgroup>` : "");
+}
+
+function cvToolsHtml(selId) {
+  return `<div class="bar cvtools">
+    <button type="button" data-cvprev="${selId}">👁 Náhled CV</button>
+    <button type="button" data-cvup="${selId}">⬆ Nahrát vlastní CV</button>
+    <button type="button" class="link" data-cvmanage="${selId}">Moje nahraná CV…</button>
+    <span class="note">PDF nebo DOCX do ${Math.round((META.cv_limits?.max_bytes || 10485760) / 1048576)} MB. Nahraná CV vidíš jen ty.</span>
+  </div>`;
+}
+
+document.addEventListener("click", (e) => {
+  const t = e.target.closest("[data-cvprev],[data-cvup],[data-cvmanage]");
+  if (!t) return;
+  e.preventDefault();
+  const attr = t.hasAttribute("data-cvprev") ? "data-cvprev" : t.hasAttribute("data-cvup") ? "data-cvup" : "data-cvmanage";
+  const selId = t.getAttribute(attr);
+  const sel = selId ? $("#" + selId) : null;
+  if (attr === "data-cvprev") { if (sel) openCvPreview(sel.value, { selId }); }
+  else if (attr === "data-cvup") uploadCv(selId);
+  else openCvManagerModal(selId);
+});
+
+function applyCvSelection(selId, key) {
+  const sel = selId ? $("#" + selId) : null;
+  if (!sel) return;
+  sel.value = key;
+  sel.dispatchEvent(new Event("change"));
+}
+
+/** Po změně seznamu vlastních CV přestaví všechny výběry CV na stránce (zachová volbu; smazané → předvolba podle jazyka). */
+function refreshCvSelects() {
+  for (const selId of ["cv", "sCv"]) {
+    const sel = $("#" + selId);
+    if (!sel) continue;
+    let cur = sel.value;
+    const gone = isCustomCv(cur) && !(META.my_cvs || []).some((c) => c.key === cur);
+    if (gone) cur = selId === "cv" ? ($("#lang") ? $("#lang").value : "cs") : (SCUR?.language || "cs");
+    sel.innerHTML = cvOptionsHtml(cur);
+    sel.value = cur;
+    if (gone) sel.dispatchEvent(new Event("change"));
+  }
+}
+
+// ---- načtení souboru (podepsaná URL, jen na krátkou dobu) + cache
+
+function loadCvBlob(key) {
+  if (!CV_CACHE.has(key)) {
+    const p = (async () => {
+      const info = await call("cv-preview", { cv: key });
+      let r;
+      try { r = await fetch(info.url); } catch { throw new Error("Soubor CV se nepodařilo stáhnout – zkontroluj připojení."); }
+      if (!r.ok) throw new Error("Soubor CV se nepodařilo načíst.");
+      return { info, blob: await r.blob() };
+    })();
+    p.catch(() => CV_CACHE.delete(key));
+    CV_CACHE.set(key, p);
+  }
+  return CV_CACHE.get(key);
+}
+function prefetchCv(key) { if (key) setTimeout(() => loadCvBlob(key).catch(() => {}), 250); }
+
+// ---- PDF (pdf.js) a DOCX (mammoth) – načítá se až při prvním náhledu
+
+let pdfjsP = null;
+function loadPdfjs() {
+  if (!pdfjsP) {
+    pdfjsP = (async () => {
+      const lib = await import(`${PDFJS_BASE}build/pdf.min.mjs`);
+      const w = await (await fetch(`${PDFJS_BASE}build/pdf.worker.min.mjs`)).text();
+      lib.GlobalWorkerOptions.workerSrc = URL.createObjectURL(new Blob([w], { type: "text/javascript" }));
+      return lib;
+    })();
+    pdfjsP.catch(() => { pdfjsP = null; });
+  }
+  return pdfjsP;
+}
+let mammothP = null;
+function loadMammoth() {
+  if (!mammothP) {
+    mammothP = new Promise((res, rej) => {
+      if (window.mammoth) return res(window.mammoth);
+      const sc = document.createElement("script");
+      sc.src = MAMMOTH_URL; sc.onload = () => res(window.mammoth); sc.onerror = () => rej(new Error("mammoth"));
+      document.head.appendChild(sc);
+    });
+    mammothP.catch(() => { mammothP = null; });
+  }
+  return mammothP;
+}
+
+async function renderPdfInto(el, blob, alive) {
+  const lib = await loadPdfjs();
+  const data = new Uint8Array(await blob.arrayBuffer());
+  const doc = await lib.getDocument({ data, standardFontDataUrl: `${PDFJS_BASE}standard_fonts/`, cMapUrl: `${PDFJS_BASE}cmaps/`, cMapPacked: true }).promise;
+  if (!alive()) return;
+  el.innerHTML = "";
+  const pages = Math.min(doc.numPages, 12);
+  const width = Math.min(860, Math.max(260, el.clientWidth - 24));
+  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  for (let i = 1; i <= pages; i++) {
+    const page = await doc.getPage(i);
+    if (!alive()) return;
+    const base = page.getViewport({ scale: 1 });
+    const vp = page.getViewport({ scale: (width / base.width) * dpr });
+    const c = document.createElement("canvas");
+    c.width = Math.floor(vp.width); c.height = Math.floor(vp.height);
+    c.style.width = Math.floor(vp.width / dpr) + "px"; c.style.height = Math.floor(vp.height / dpr) + "px";
+    c.className = "pdfpage";
+    el.appendChild(c);
+    await page.render({ canvasContext: c.getContext("2d"), viewport: vp }).promise;
+  }
+  if (doc.numPages > pages) { const n = document.createElement("div"); n.className = "note pad"; n.textContent = `Zobrazeno prvních ${pages} stran z ${doc.numPages}.`; el.appendChild(n); }
+}
+
+async function renderDocxInto(el, blob, alive) {
+  const mammoth = await loadMammoth();
+  const r = await mammoth.convertToHtml({ arrayBuffer: await blob.arrayBuffer() });
+  if (!alive()) return;
+  el.innerHTML = `<div class="alert warn" style="margin:8px">Zjednodušený náhled souboru DOCX – skutečný vzhled přílohy (písmo, rozložení) se může lišit. Pro jistotu doporučujeme nahrát PDF.</div>`;
+  const f = document.createElement("iframe");
+  f.className = "docxframe";
+  f.setAttribute("sandbox", ""); // žádné skripty ani přístup k aplikaci
+  f.srcdoc = `<meta charset="utf-8"><style>body{font:15px/1.5 system-ui,sans-serif;padding:18px;max-width:780px;margin:0 auto;color:#111}img{max-width:100%}table{border-collapse:collapse}td,th{border:1px solid #ccc;padding:3px 6px}</style>${r.value}`;
+  el.appendChild(f);
+}
+
+// ---- okna
+
+let overlayCount = 0;
+function openOverlay(title) {
+  const ov = document.createElement("div");
+  ov.className = "overlay";
+  ov.innerHTML = `<div class="modal" role="dialog" aria-modal="true"><div class="mhead"><h3></h3><span class="sp"></span><span class="mbtns"></span><button type="button" class="mclose" aria-label="Zavřít">✕</button></div><div class="mbody"></div></div>`;
+  const api = { ov, closed: false, body: ov.querySelector(".mbody"), btns: ov.querySelector(".mbtns"), title: (t) => { ov.querySelector("h3").textContent = t; } };
+  api.title(title);
+  const onKey = (e) => { if (e.key === "Escape" && ov === [...document.querySelectorAll(".overlay")].pop()) api.close(); };
+  api.close = () => {
+    if (api.closed) return;
+    api.closed = true; ov.remove(); document.removeEventListener("keydown", onKey);
+    if (--overlayCount <= 0) { overlayCount = 0; document.body.style.overflow = ""; }
+    if (api.onclose) api.onclose();
+  };
+  ov.querySelector(".mclose").onclick = api.close;
+  ov.addEventListener("mousedown", (e) => { if (e.target === ov) api.close(); });
+  document.addEventListener("keydown", onKey);
+  overlayCount++; document.body.style.overflow = "hidden";
+  document.body.appendChild(ov);
+  return api;
+}
+
+function saveBlob(blob, name) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 5000);
+}
+
+async function openCvPreview(key, { selId = null } = {}) {
+  if (!key) return toast("Nejdřív vyber CV.", 4000);
+  const m = openOverlay(cvLabel(key));
+  m.body.innerHTML = `<div class="note pad">Načítám náhled…</div>`;
+  let loaded;
+  try { loaded = await loadCvBlob(key); } catch (e) { if (!m.closed) m.body.innerHTML = `<div class="alert err" style="margin:12px">${esc(e.message)}</div>`; return; }
+  if (m.closed) return;
+  const { info, blob } = loaded;
+  m.title(info.label);
+  m.btns.innerHTML = `<button type="button" class="mdl">Stáhnout</button>${info.ext === "pdf" ? `<button type="button" class="mnew">Otevřít v novém okně</button>` : ""}`;
+  m.btns.querySelector(".mdl").onclick = () => saveBlob(blob, info.file);
+  const nb = m.btns.querySelector(".mnew");
+  if (nb) nb.onclick = () => { const u = URL.createObjectURL(new Blob([blob], { type: "application/pdf" })); window.open(u, "_blank", "noopener"); setTimeout(() => URL.revokeObjectURL(u), 60000); };
+  const head = document.createElement("div");
+  head.className = "note pad cvmeta";
+  head.innerHTML = `Příloha e-mailu: <b>${esc(info.file)}</b> · ${esc(info.ext.toUpperCase())} · ${fmtSize(blob.size)}${info.lang ? " · jazyk " + esc(info.lang.toUpperCase()) : ""} – takto ji uvidí příjemce.`;
+  const view = document.createElement("div");
+  view.className = "cvview";
+  view.innerHTML = `<div class="note pad">Vykresluji…</div>`;
+  m.body.innerHTML = ""; m.body.append(head, view);
+  const alive = () => !m.closed;
+  try {
+    if (info.ext === "pdf") await renderPdfInto(view, blob, alive);
+    else await renderDocxInto(view, blob, alive);
+  } catch (e) {
+    if (m.closed) return;
+    if (info.ext === "pdf") {
+      // záloha: vestavěný prohlížeč PDF
+      const u = URL.createObjectURL(new Blob([blob], { type: "application/pdf" }));
+      view.innerHTML = `<div class="alert warn" style="margin:8px">Náhled se nepodařilo vykreslit (${esc(e.message || "chyba")}). Zkouším vestavěný prohlížeč PDF; když je prázdný, použij „Stáhnout“ nebo „Otevřít v novém okně“.</div><iframe class="docxframe" src="${u}"></iframe>`;
+      m.onclose = () => URL.revokeObjectURL(u);
+    } else {
+      view.innerHTML = `<div class="alert warn" style="margin:8px">Náhled DOCX se nepodařil. Soubor si můžeš stáhnout tlačítkem „Stáhnout“ a otevřít ve Wordu.</div>`;
+    }
+  }
+}
+
+// ---- nahrání vlastního CV
+
+function pickCvFile() {
+  return new Promise((resolve) => {
+    const inp = document.createElement("input");
+    inp.type = "file";
+    inp.accept = ".pdf,.docx,application/pdf," + DOCX_MIME;
+    inp.onchange = () => resolve(inp.files && inp.files[0] ? inp.files[0] : null);
+    inp.addEventListener("cancel", () => resolve(null));
+    inp.click();
+  });
+}
+
+let uploading = false;
+async function uploadCv(selId) {
+  if (uploading) return;
+  const file = await pickCvFile();
+  if (!file) return;
+  const ext = (file.name.split(".").pop() || "").toLowerCase();
+  const max = META.cv_limits?.max_bytes || 10485760;
+  if (ext === "doc") return toast("Starý formát .doc nejde použít – ulož CV jako PDF (nebo .docx).", 7000);
+  if (!["pdf", "docx"].includes(ext)) return toast("Nahraj CV jako PDF (nebo .docx).", 6000);
+  if (!file.size) return toast("Soubor je prázdný.", 5000);
+  if (file.size > max) return toast(`Soubor je příliš velký (max. ${Math.round(max / 1048576)} MB).`, 6000);
+  uploading = true;
+  toast("Nahrávám CV…", 30000);
+  try {
+    const init = await call("cv-upload-init", { filename: file.name, size: file.size });
+    const up = await sb.storage.from("cvs").uploadToSignedUrl(init.path, init.token, file, { contentType: ext === "pdf" ? "application/pdf" : DOCX_MIME });
+    if (up.error) throw new Error("Nahrání se nepovedlo: " + (up.error.message || "chyba úložiště"));
+    const reg = await call("cv-register", { id: init.id, filename: file.name });
+    META.my_cvs = [reg.cv, ...(META.my_cvs || []).filter((c) => c.key !== reg.cv.key)];
+    refreshCvSelects();
+    if (selId) applyCvSelection(selId, reg.cv.key);
+    if (VIEW === "cvs") showCvView();
+    toast("CV je nahrané" + (selId ? " a vybrané. Zkontroluj náhled." : "."), 6000);
+    openCvPreview(reg.cv.key, { selId });
+  } catch (e) { toast(e.message, 8000); }
+  finally { uploading = false; }
+}
+
+// ---- správa „Moje CV“ (stránka i okno)
+
+function cvRowHtml(c, selId, custom) {
+  const meta = custom ? `${esc(c.ext.toUpperCase())} · ${fmtSize(c.size_bytes)} · nahráno ${esc(fmtDate(c.created_at))}` : "PDF · předvolba";
+  return `<div class="cvrow" data-key="${esc(c.key)}">
+    <div class="cvname"><b>${esc(c.label)}</b>${c.warning ? ` <span class="badge b-filtered">zastaralé</span>` : ""}<div class="note">${meta}</div></div>
+    <div class="cvact">
+      ${custom ? `<select class="cvlang" title="Jazyk CV"><option value="">jazyk: neuvedeno</option>${opt(META.langs, c.lang || "")}</select>` : ""}
+      <button type="button" data-a="prev">👁 Náhled</button>
+      ${selId ? `<button type="button" class="primary" data-a="use">Použít</button>` : ""}
+      ${custom ? `<button type="button" data-a="ren">Přejmenovat</button><button type="button" class="danger" data-a="del">Smazat</button>` : ""}
+    </div></div>`;
+}
+
+function renderCvManager(box, { selId = null, close = null } = {}) {
+  const mine = META.my_cvs || [];
+  const presets = Object.entries(META.cv_files).map(([k, f]) => ({ key: k, label: f, warning: META.cv_warnings[k] }));
+  box.innerHTML = `
+    <div class="pad">
+      <div class="bar" style="margin-top:0"><button type="button" class="primary" data-a="up">⬆ Nahrát vlastní CV</button>
+        <span class="note">PDF nebo DOCX, max. ${Math.round((META.cv_limits?.max_bytes || 10485760) / 1048576)} MB, nejvýš ${META.cv_limits?.max_count || 20} souborů. Vidíš je jen ty; z aplikace se nikam nesdílí a odejdou jen jako příloha e-mailu, který sama odešleš.</span></div>
+      <h3 class="adtitle">Moje nahraná CV (${mine.length})</h3>
+      ${mine.length ? mine.map((c) => cvRowHtml(c, selId, true)).join("") : `<p class="note">Zatím žádné. Nahraj své CV tlačítkem nahoře – pak ho půjde vybrat u každé žádosti.</p>`}
+      <h3 class="adtitle">Předvolby</h3>
+      ${presets.map((c) => cvRowHtml(c, selId, false)).join("")}
+    </div>`;
+  box.querySelector('[data-a="up"]').onclick = () => uploadCv(selId).then(() => { if (box.isConnected) renderCvManager(box, { selId, close }); });
+  box.querySelectorAll(".cvrow").forEach((row) => {
+    const key = row.dataset.key;
+    const c = mine.find((x) => x.key === key);
+    const on = (a, fn) => { const b = row.querySelector(`[data-a="${a}"]`); if (b) b.onclick = fn; };
+    on("prev", () => openCvPreview(key, { selId }));
+    on("use", () => { applyCvSelection(selId, key); toast(`Vybráno: ${cvLabel(key)}`); if (close) close(); });
+    on("ren", async () => {
+      const name = prompt("Nový název CV:", c.label.replace(/\.(pdf|docx)$/i, ""));
+      if (!name || !name.trim()) return;
+      try { const r = await call("cv-update", { id: c.id, label: name }); META.my_cvs = r.mine; CV_CACHE.delete(key); refreshCvSelects(); renderCvManager(box, { selId, close }); }
+      catch (e) { toast(e.message, 6000); }
+    });
+    on("del", async () => {
+      if (!confirm(`Smazat CV „${c.label}“?\n\nSoubor se nenávratně odstraní. Koncepty, které ho měly vybrané, se přepnou na výchozí CV podle jazyka.`)) return;
+      try {
+        const r = await call("cv-delete", { id: c.id });
+        META.my_cvs = r.mine; CV_CACHE.delete(key); refreshCvSelects();
+        toast("CV smazáno." + (r.reset_offers + r.reset_spontaneous ? ` Přepnuto u konceptů: ${r.reset_offers + r.reset_spontaneous}.` : ""), 6000);
+        renderCvManager(box, { selId, close });
+      } catch (e) { toast(e.message, 6000); }
+    });
+    const ls = row.querySelector(".cvlang");
+    if (ls) ls.onchange = async () => {
+      try { const r = await call("cv-update", { id: c.id, lang: ls.value }); META.my_cvs = r.mine; refreshCvSelects(); toast("Jazyk CV uložen."); if ($("#cv")) scheduleCheck(); else if ($("#sCv")) scheduleSpontCheck(); }
+      catch (e) { toast(e.message, 6000); }
+    };
+  });
+}
+
+function openCvManagerModal(selId) {
+  const m = openOverlay("Moje CV");
+  renderCvManager(m.body, { selId, close: m.close });
+}
+
+function showCvView() {
+  $("#detail").innerHTML = `<h2>Moje CV</h2><p class="note">Vyber, které CV půjde jako příloha. Můžeš nahrát vlastní (PDF nebo DOCX) a před odesláním si kdykoli otevřít náhled.</p><div id="cvMgr"></div>`;
+  renderCvManager($("#cvMgr"));
 }
 
 // ------------------------------------------------------------------ náklady
