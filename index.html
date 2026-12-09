@@ -110,6 +110,7 @@
   #login, #setpw { max-width:360px; margin:12vh auto; background:var(--card); padding:22px; border-radius:12px; border:1px solid var(--line); }
   #toast { position:fixed; bottom:16px; left:50%; transform:translateX(-50%); background:var(--ink); color:#fff; padding:9px 16px; border-radius:20px; display:none; z-index:20; max-width:90vw; }
   table { border-collapse:collapse; width:100%; font-size:14px; } td, th { border-bottom:1px solid var(--line); padding:6px; text-align:left; }
+  #newver { position:sticky; top:0; z-index:99; background:#fff3cd; border-bottom:1px solid #e0c36a; padding:8px 12px; text-align:center; font-size:14px; } #newver button { margin-left:8px; }
   .cvtools { margin-top:6px; } .cvtools .note { flex-basis:100%; }
   .overlay { position:fixed; inset:0; background:rgba(20,20,25,.55); z-index:50; display:flex; align-items:center; justify-content:center; padding:2vh 2vw; }
   .modal { background:var(--card); border-radius:12px; width:min(920px,100%); height:min(94vh,1200px); display:flex; flex-direction:column; box-shadow:0 10px 40px rgba(0,0,0,.35); overflow:hidden; }
@@ -194,6 +195,6 @@
   </main>
 </div>
 <div id="toast"></div>
-<script type="module" src="./app.js"></script>
+<script type="module" src="./app.js?v=20261209a"></script>
 </body>
 </html>

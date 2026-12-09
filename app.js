@@ -21,6 +21,27 @@ const AM_LABEL = { email: "E-mail", form: "Formulář u zaměstnavatele", unknow
 const REPLY_STATUS_CZ = { sent: "odesláno", acknowledged: "potvrzeno", replied: "odpověď", info_requested: "doplnit", interview: "pohovor", rejected: "zamítnuto", offer: "nabídka" };
 const REPLY_CLASS_CZ = { reply: "odpověď", interview: "pozvánka na pohovor", rejection: "zamítnutí", info_request: "žádost o doplnění", auto_ack: "automatická potvrzenka", offer: "nabídka", other: "jiné" };
 const GMAIL_ACCOUNT = "munteanuberenika@gmail.com";
+// Verze frontendu = ?v=… za app.js v index.html. Otevřená záložka se jednou za pár minut zeptá, jestli není venku novější,
+// a nabídne načtení – aby nikdo neseděl na staré verzi (bez náhledu CV, vlastního CV apod.).
+const APP_VERSION = (() => { try { return new URL(import.meta.url).searchParams.get("v") || "dev"; } catch { return "dev"; } })();
+async function checkForNewVersion() {
+  if (APP_VERSION === "dev" || $("#newver")) return;
+  try {
+    const r = await fetch(`./index.html?_=${Date.now()}`, { cache: "no-store" });
+    if (!r.ok) return;
+    const m = /app\.js\?v=([\w.-]+)/.exec(await r.text());
+    if (!m || m[1] === APP_VERSION) return;
+    const b = document.createElement("div");
+    b.id = "newver";
+    b.innerHTML = `Je dostupná nová verze aplikace. <button type="button" class="primary">Načíst novou verzi</button>`;
+    b.querySelector("button").onclick = () => location.replace(`${location.pathname}?r=${Date.now()}`);
+    document.body.prepend(b);
+  } catch { /* offline – příště */ }
+}
+setInterval(checkForNewVersion, 5 * 60 * 1000);
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") checkForNewVersion(); });
+setTimeout(checkForNewVersion, 3000);
+
 let META = null, VIEW = "offers", TAB = "active", WF = "", AM = "", STAB = "active", SLANG = "", CUR = null, SCUR = null, checkTimer = null;
 
 // ------------------------------------------------------------------ API
@@ -210,7 +231,7 @@ async function start() {
 }
 
 function updateQuota() {
-  $("#quota").textContent = `Dnes: vygenerováno ${META.generations_today}/${META.generation_limit}, odesláno ${META.sent_today}/${META.send_limit}`;
+  $("#quota").textContent = `Dnes: vygenerováno ${META.generations_today}/${META.generation_limit}, odesláno ${META.sent_today}/${META.send_limit}` + ` · verze ${APP_VERSION}`;
 }
 async function refreshMeta() { try { META = await call("meta"); updateQuota(); } catch { /* ignore */ } }
 
